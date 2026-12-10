@@ -1,0 +1,74 @@
+From 32e33d69b836ef3a99d6887ee4280f3266a149be Mon Sep 17 00:00:00 2001
+From: Malo TOANEN <malo.toa@proton.me>
+Date: Thu, 10 Dec 2026 15:43:22 +0100
+Subject: [PATCH] feat: Open Deezer links over MPRIS OpenUri
+
+Plays a track, album, playlist or artist from its deezer.com URL (https, deezer:// or dzr://), so playerctl open and other MPRIS clients can start playback.
+---
+ build/main.js | 29 +++++++++++++++++++++++++++++
+ 1 file changed, 29 insertions(+)
+
+diff --git a/build/main.js b/build/main.js
+index 35978e6..dec3eee 100644
+--- a/build/main.js
++++ b/build/main.js
+@@ -1615,6 +1615,7 @@
+       identity: "Deezer",
+       desktopEntry: require("path").basename(desktopFile, ".desktop"),
+       supportedInterfaces: ["player"],
++      supportedUriSchemes: ["https", "deezer", "dzr"],
+     });
+     let position = 0;
+     player.getPosition = getPosition;
+@@ -1639,6 +1640,7 @@
+     player.on("position", setPosition);
+     player.on("raise", raise);
+     player.on("quit", quit);
++    player.on("open", openUri);
+     external_electron_namespaceObject.ipcMain.on("shell-mpris", updateMpris);
+     appService.getWebContents().on("did-finish-load", loadMpris);
+ 
+@@ -1687,6 +1689,21 @@
+     function quit() {
+       external_electron_namespaceObject.app.quit();
+     }
++    // OpenUri: https://www.deezer.com/[lang/]<track|album|playlist|artist>/<id>,
++    // or the same under deezer:// or dzr://; an artist plays its mix unless
++    // the path ends in /top_track.
++    function openUri(event) {
++      const match =
++        /^(?:https|deezer|dzr):\/\/(?:www\.)?deezer\.com\/(?:[a-z]{2}\/)?(track|album|playlist|artist)\/(\d+)(\/top_track)?\/?(?:[?#].*)?$/.exec(
++          String(event.uri)
++        );
++      if (!match) {
++        reportMprisError(new Error(`OpenUri: unsupported URI ${event.uri}`));
++        return;
++      }
++      const [, type, id, topTracks] = match;
++      send("open", { type, id, radio: type === "artist" && !topTracks });
++    }
+     function updateMpris(event, data) {
+       if (event.sender !== appService.getWebContents()) return;
+       position = data.position;
+@@ -1791,6 +1808,18 @@
+           seek(0);
+           stopped = true;
+           break;
++        case "open":
++          p.play({
++            type: value.type,
++            id: value.id,
++            radio: value.radio,
++            context: {
++              ID: value.id,
++              TYPE: value.type + "_page",
++              CONTEXT_ID: "",
++            },
++          });
++          break;
+       }
+     }
+     function seekCompleted() {
+-- 
+2.53.0
+
