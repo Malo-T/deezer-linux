@@ -1,0 +1,54 @@
+From 6caf085300740c304bd928fdd0dd91217f82de83 Mon Sep 17 00:00:00 2001
+From: Malo TOANEN <malo.toa@proton.me>
+Date: Thu, 10 Dec 2026 16:15:01 +0100
+Subject: [PATCH] fix: Stop logging Deezer session tokens
+
+The autolog flow printed the ARL, SID, JWT and refresh token to stdout and to the electron-log file, and loginWithArl printed the ARL. Log only whether each value is present.
+---
+ build/main.js | 16 +++++-----------
+ 1 file changed, 5 insertions(+), 11 deletions(-)
+
+diff --git a/build/main.js b/build/main.js
+index 7a9ce98..ecdeea0 100644
+--- a/build/main.js
++++ b/build/main.js
+@@ -640,9 +640,9 @@
+                 ? void 0
+                 : _c.value;
+           external_electron_log_default().info("Autolog cookies found:", {
+-            arl,
+-            sid,
+-            refreshToken,
++            arl: !!arl,
++            sid: !!sid,
++            refreshToken: !!refreshToken,
+           });
+           const requestData = {
+             APP_NAME: external_electron_namespaceObject.app.getName(),
+@@ -683,13 +683,7 @@
+               ),
+               { logged: !1 }
+             );
+-          console.log(
+-            "User autolog result:",
+-            data.arl,
+-            data.sid,
+-            data.jwt,
+-            data.refresh_token
+-          );
++          external_electron_log_default().info("User autolog succeeded");
+           const tld = getDzTld(),
+             cookieBase = {
+               url: `https://${tld}`,
+@@ -3116,7 +3110,7 @@
+       return this.user.id > 0;
+     }
+     loginWithArl(arl) {
+-      (console.log("Login with ARL", arl),
++      (console.log("Login with ARL"),
+         this.app.clearLogginInfo().then(() => {
+           (console.log("Previous login info cleared, setting new ARL cookie"),
+             this.setCookie("arl", arl).then(() => {
+-- 
+2.53.0
+
