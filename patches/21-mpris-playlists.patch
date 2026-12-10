@@ -1,0 +1,102 @@
+From 9bfa50c45e27d960044164976a5cb98e753562ce Mon Sep 17 00:00:00 2001
+From: Malo TOANEN <malo.toa@proton.me>
+Date: Thu, 10 Dec 2026 15:45:01 +0100
+Subject: [PATCH] feat: Expose the user's playlists over MPRIS
+
+Implements the MPRIS Playlists interface: GetPlaylists lists the user's Deezer playlists, refreshed on load and every ten minutes, and ActivatePlaylist plays one.
+---
+ build/main.js | 50 +++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 49 insertions(+), 1 deletion(-)
+
+diff --git a/build/main.js b/build/main.js
+index dec3eee..7a9ce98 100644
+--- a/build/main.js
++++ b/build/main.js
+@@ -1614,7 +1614,7 @@
+       name: "deezer",
+       identity: "Deezer",
+       desktopEntry: require("path").basename(desktopFile, ".desktop"),
+-      supportedInterfaces: ["player"],
++      supportedInterfaces: ["player", "playlists"],
+       supportedUriSchemes: ["https", "deezer", "dzr"],
+     });
+     let position = 0;
+@@ -1641,8 +1641,10 @@
+     player.on("raise", raise);
+     player.on("quit", quit);
+     player.on("open", openUri);
++    player.on("activatePlaylist", activatePlaylist);
+     external_electron_namespaceObject.ipcMain.on("shell-mpris", updateMpris);
+     appService.getWebContents().on("did-finish-load", loadMpris);
++    setInterval(loadPlaylists, 10 * 60 * 1000);
+ 
+     function send(action, value) {
+       media.ipc.send("channel-mpris-control", action, value);
+@@ -1692,6 +1694,28 @@
+     // OpenUri: https://www.deezer.com/[lang/]<track|album|playlist|artist>/<id>,
+     // or the same under deezer:// or dzr://; an artist plays its mix unless
+     // the path ends in /top_track.
++    function activatePlaylist(objectPath) {
++      const match = /\/playlist\/p(\d+)$/.exec(String(objectPath));
++      if (match) send("open", { type: "playlist", id: match[1], radio: false });
++    }
++    // The user's playlists, from the page's own session; refreshed on load and
++    // every ten minutes.
++    function loadPlaylists() {
++      const contents = appService.getWebContents();
++      if (!contents.getURL().startsWith(`https://${domain}/`)) return;
++      contents
++        .executeJavaScript(`(${fetchPlaylists.toString()})()`)
++        .then((list) =>
++          player.setPlaylists(
++            list.map((p) => ({
++              Id: player.objectPath("playlist/p" + p.id),
++              Name: p.title,
++              Icon: p.picture,
++            }))
++          )
++        )
++        .catch(reportMprisError);
++    }
+     function openUri(event) {
+       const match =
+         /^(?:https|deezer|dzr):\/\/(?:www\.)?deezer\.com\/(?:[a-z]{2}\/)?(track|album|playlist|artist)\/(\d+)(\/top_track)?\/?(?:[?#].*)?$/.exec(
+@@ -1737,11 +1761,35 @@
+       contents
+         .executeJavaScript(`(${connectMpris.toString()})()`)
+         .catch(reportMprisError);
++      loadPlaylists();
+     }
+   }
+   function reportMprisError(error) {
+     console.warn("Deezer MPRIS:", error);
+   }
++  async function fetchPlaylists() {
++    const call = async (method, params, token = "") => {
++      const response = await fetch(
++        `/ajax/gw-light.php?method=${method}&input=3&api_version=1.0&api_token=${token}`,
++        { method: "POST", credentials: "include", body: JSON.stringify(params) }
++      );
++      return (await response.json()).results;
++    };
++    const user = await call("deezer.getUserData", {});
++    if (!user?.USER?.USER_ID) return [];
++    const profile = await call(
++      "deezer.pageProfile",
++      { USER_ID: user.USER.USER_ID, tab: "playlists", nb: 1000 },
++      user.checkForm
++    );
++    return (profile?.TAB?.playlists?.data || []).map((p) => ({
++      id: String(p.PLAYLIST_ID),
++      title: p.TITLE,
++      picture: p.PLAYLIST_PICTURE
++        ? `https://cdn-images.dzcdn.net/images/${p.PICTURE_TYPE || "playlist"}/${p.PLAYLIST_PICTURE}/250x250-000000-80-0-0.jpg`
++        : "",
++    }));
++  }
+   function connectMpris() {
+     if (!window.dzPlayer) {
+       setTimeout(connectMpris, 250);
+-- 
+2.53.0
+
