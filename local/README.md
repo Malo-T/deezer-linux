@@ -1,6 +1,6 @@
 # Local setup
 
-This branch, `malo`, runs the fork from its source tree. It sits on top of
+This branch, `jukebox`, runs the fork from its source tree. It sits on top of
 `feat/mpris-open-uri`, which holds only the patches meant for upstream:
 
 - `20-mpris-open-uri.patch`: `OpenUri` plays a deezer.com track, album,
@@ -43,6 +43,6 @@ sandbox unless `chrome-sandbox` is setuid root.
 ```sh
 git fetch upstream
 git rebase upstream/master feat/mpris-open-uri
-git rebase feat/mpris-open-uri malo
+git rebase feat/mpris-open-uri jukebox
 make patch-new
 ```
